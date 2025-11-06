@@ -1,0 +1,174 @@
+﻿@page "/"
+@inject HttpClient Http
+@inject BlazorDesktopApp.Services.UserSessionService UserSession
+@inject NavigationManager NavManager
+@using System.Net.Http.Json
+@using System.Text.Json
+@using BlazorDesktopApp.Dtos.User
+
+<div style="
+    background-color:#0d1117;
+    color:#fff;
+    height:100dvh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    overflow:hidden;
+    padding:16px;
+    box-sizing:border-box;
+">
+    <div style="
+        width:100%;
+        max-width:380px;
+        background-color:#1a2433;
+        border-radius:16px;
+        box-shadow:0 8px 20px rgba(0,0,0,0.4);
+        padding:clamp(16px, 4vw, 32px);
+        text-align:center;
+        display:flex;
+        flex-direction:column;
+        justify-content:center;
+        margin:auto;
+        box-sizing:border-box;
+    ">
+        <div style="margin-bottom:clamp(12px, 3vh, 24px);">
+            <i class="bi bi-person-circle" style="font-size:clamp(40px, 6vw, 52px);color:#0d6efd;"></i>
+            <h4 style="margin-top:8px;font-weight:600;">Sign in</h4>
+            <p style="font-size:14px;color:#bbb;margin-bottom:0;">to continue to Fusion Edge</p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div style="
+                    background-color:#4c1a1a;
+                    color:#ffb3b3;
+                    border-radius:8px;
+                    padding:8px 12px;
+                    margin-bottom:16px;
+                    font-size:13px;
+                ">
+                @errorMessage
+            </div>
+        }
+
+        <div style="text-align:left;margin-bottom:16px;">
+            <label style="font-size:13px;font-weight:500;color:#ccc;margin-bottom:4px;display:block;">Email</label>
+            <input type="email"
+                   style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid #2c3a4f;background-color:#101826;color:#fff;font-size:14px;"
+                   @bind="user.Email"
+                   placeholder="Enter your email" />
+        </div>
+
+        <div style="text-align:left;margin-bottom:24px;">
+            <label style="font-size:13px;font-weight:500;color:#ccc;margin-bottom:4px;display:block;">Password</label>
+            <input type="password"
+                   style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid #2c3a4f;background-color:#101826;color:#fff;font-size:14px;"
+                   @bind="user.Password"
+                   placeholder="Enter your password" />
+        </div>
+
+        <button @onclick="LoginUser"
+                disabled="@isLoading"
+                style="
+                    width:100%;
+                    padding:10px;
+                    border:none;
+                    border-radius:8px;
+                    background-color:#0d6efd;
+                    color:#fff;
+                    font-size:15px;
+                    font-weight:500;
+                    cursor:pointer;
+                    transition:background-color 0.2s ease;
+                "
+                onmouseover="this.style.backgroundColor='#0b5ed7'"
+                onmouseout="this.style.backgroundColor='#0d6efd'">
+            @if (isLoading)
+            {
+                <span>Signing in...</span>
+            }
+            else
+            {
+                <span><i class="bi bi-box-arrow-in-right me-2"></i>Sign in</span>
+            }
+        </button>
+
+        <div style="margin-top:24px;font-size:13px;color:#999;">
+            <p style="margin:0;">Forgot your password?</p>
+        </div>
+    </div>
+</div>
+
+
+
+
+@code {
+    private string? errorMessage;
+    private UserDto user = new();
+    private bool isLoading = false;
+
+    private async Task LoginUser()
+    {
+        errorMessage = null;
+        isLoading = true;
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/user/login", user);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var json = await response.Content.ReadAsStringAsync();
+                var data = JsonDocument.Parse(json).RootElement;
+
+                var email = data.GetProperty("email").GetString();
+                var token = data.TryGetProperty("apiToken", out var tokenProp)
+                    ? tokenProp.GetString()
+                    : null;
+                var tokenExpiry = data.TryGetProperty("tokenExpiry", out var expiryProp)
+                    ? expiryProp.GetDateTime()
+                    : (DateTime?)null;
+
+                if (email is not null)
+                {
+                    await UserSession.SetUser(email, token, tokenExpiry, user.Password);
+                    NavManager.NavigateTo("/publishSettings");
+                }
+            }
+            else
+            {
+                var errorJson = await response.Content.ReadAsStringAsync();
+                if (!string.IsNullOrWhiteSpace(errorJson))
+                {
+                    try
+                    {
+                        var doc = JsonDocument.Parse(errorJson);
+                        if (doc.RootElement.TryGetProperty("errorMessage", out var backendMsg))
+                            errorMessage = backendMsg.GetString();
+                        else if (doc.RootElement.TryGetProperty("message", out var msg))
+                            errorMessage = msg.GetString();
+                        else
+                            errorMessage = $"Primavera API returned: {errorJson}";
+                    }
+                    catch
+                    {
+                        errorMessage = $"Primavera API returned non-JSON error: {errorJson}";
+                    }
+                }
+                else
+                {
+                    errorMessage = $"No response body received from server. Status: {response.StatusCode}";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Login failed: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

@@ -1,0 +1,19 @@
+﻿@BlazorDesktopApp_HostAddress = https://localhost:5001
+
+POST {{BlazorDesktopApp_HostAddress}}/api/user/Login
+Content-Type: application/json
+  
+{
+  "email": "demo2@projectpro-ph.com",
+  "password": "4PP!Use0nly!"
+}
+
+###
+
+GET {{BlazorDesktopApp_HostAddress}}/get-token
+
+###
+
+POST {{BlazorDesktopApp_HostAddress}}/api/filetransfer/copy-xer
+
+###
